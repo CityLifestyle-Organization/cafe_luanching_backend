@@ -7,6 +7,10 @@ const AppError = require("../utils/AppError");
 const faceService = require("./faceRecognition.service");
 // 5 KM / 10 KM run QR ("RUN-XXXXXXXX") is handled by its own service.
 const runRegistrationService = require("./runRegistration.service");
+// Unique QR of "Invitation QR Cards" (8-digit value).
+const inviteCardQrService = require("./inviteCardQr.service");
+// These QRs need a people count (1-5), so they are scanned in the app's "Invitation" tab.
+const INVITE_QR_USE_OTHER_TAB = "This is an Invitation card QR. Please scan it in the Invitation tab.";
 
 // TEMPORARY (testing only): set QR_TEST_MODE=true in the server env to skip
 // the "event inactive" / "event ended" checks while testing scans.
@@ -65,6 +69,11 @@ const verifyQr = async ({ qrToken }) => {
   // Run Registration QR (5 KM / 10 KM) - not a booking ticket.
   if (await runRegistrationService.isRunQr(qrToken)) {
     return runRegistrationService.verifyRunQr(qrToken);
+  }
+
+  // Invitation QR Cards (unique QR under the card).
+  if (await inviteCardQrService.isInviteQr(qrToken)) {
+    throw new AppError(INVITE_QR_USE_OTHER_TAB, 400);
   }
 
   // ==========================
@@ -210,6 +219,11 @@ const checkInQr = async ({ qrToken, scannedBy, guests, askGuests }) => {
   // Run Registration QR (5 KM / 10 KM) - not a booking ticket.
   if (await runRegistrationService.isRunQr(qrToken)) {
     return runRegistrationService.checkInRunQr(qrToken, scannedBy);
+  }
+
+  // Invitation QR Cards (unique QR under the card).
+  if (await inviteCardQrService.isInviteQr(qrToken)) {
+    throw new AppError(INVITE_QR_USE_OTHER_TAB, 400);
   }
 
   // 1. Verify QR (Invitation ID or signed token)
@@ -452,6 +466,10 @@ const UNDO_WINDOW_MS =
 const undoCheckInQr = async ({ qrToken, guests }) => {
   if (await runRegistrationService.isRunQr(qrToken)) {
     return runRegistrationService.undoRunCheckIn(qrToken);
+  }
+
+  if (await inviteCardQrService.isInviteQr(qrToken)) {
+    throw new AppError(INVITE_QR_USE_OTHER_TAB, 400);
   }
 
   const ticketNumber = await resolveTicketNumber(qrToken);

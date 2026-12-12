@@ -43,11 +43,10 @@ const corsOptions = {
     ...extraOrigins,
     "https://citylifestyleindia.com",
     "https://www.citylifestyleindia.com",
-    "https://citytoppers.in",
-    "https://www.citytoppers.in",
     "https://citylifestyle-frontend-y9y3.vercel.app",
     "http://localhost:5173",
     "http://localhost:5174",
+    "http://localhost:5175",
     "https://localhost",
     "capacitor://localhost",
   ],
@@ -109,6 +108,10 @@ app.use("/api/public/invite-card", require("./routes/publicInviteCard.routes"));
 // request falling through to the 404 handler below)
 app.use("/api/contacts", contactRoutes);
 app.use("/api/invite-guests", require("./routes/invite.routes"));
+// "Invitation QR Cards": invitation card + unique QR per guest (separate from Invitation Cards)
+app.use("/api/invite-qr", require("./routes/inviteQr.routes"));
+// Scanner app "Invitation" tab: scan the card QR + choose how many people enter (1-5)
+app.use("/api/invite-scan", require("./routes/inviteScan.routes"));
 // "Share Form Link" - limited-quantity links to the public contact form
 app.use("/api/form-links", require("./routes/formLink.routes"));
 // contact event history (Step 4B — Contact List -> Event History)
