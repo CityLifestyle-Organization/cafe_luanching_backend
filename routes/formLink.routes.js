@@ -10,8 +10,8 @@ const formSwitch = require("../utils/formSwitch");
 // Admin side of "Share Form Link" (Contact List / Member List).
 router.use(protect);
 
-// Open / Close switches of the public forms: { contact: { open }, letsRun: { open } }.
-// contact = /form, letsRun = /lets-run. Only an admin can change them.
+// Open / Close switches of the public forms: { contact: { open } }.
+// contact = /form. Only an admin can change them.
 router.get(
   "/switches",
   asyncHandler(async (req, res) => {

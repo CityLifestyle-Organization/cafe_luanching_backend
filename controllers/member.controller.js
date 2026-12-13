@@ -8,6 +8,38 @@ const getAllMembers = async (req, res, next) => {
   }
 };
 
+// POST /api/members/sync-contacts - copy the contacts of the other two apps in now
+const syncContacts = async (req, res, next) => {
+  try {
+    const contactSync = require("../services/contactSync.service");
+    const data = await contactSync.syncAll({ full: true });
+
+    const parts = [];
+    const problems = [];
+    contactSync.REMOTES.forEach((tag) => {
+      const r = data[tag] || {};
+      const label = contactSync.LABEL[tag];
+      if (r.skipped) problems.push(`${label}: not connected`);
+      else if (r.error) problems.push(`${label}: ${r.error}`);
+      else parts.push(`${label}: ${r.created} new, ${r.merged} updated, ${r.detached} removed`);
+    });
+
+    if (parts.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: `No other app is connected. ${problems.join(". ")}. Add the MONGO address(es) to the .env and restart the server.`,
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      message: `Synced - ${parts.join(" | ")}${problems.length ? ` (${problems.join("; ")})` : ""}.`,
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const getProfessions = async (req, res, next) => {
   try {
     const data = await memberService.getMemberProfessions();
@@ -36,11 +68,13 @@ const importMembers = async (req, res, next) => {
     const dryRun = String(req.query.dryRun || "") === "true";
     // ?mode=all saves every row (duplicate / invalid ones flagged "Needs Fix").
     const mode = String(req.query.mode || "") === "all" ? "all" : "valid";
+    // ?source=cl|lr|cafe : which app the contacts belong to (default = this app).
+    const source = String(req.query.source || req.body?.source || "");
     const result = await memberService.importMembers(
       req.file.buffer,
       req.file.originalname,
       req.user.id,
-      { dryRun, mode }
+      { dryRun, mode, source }
     );
 
     const added = result.successCount + (result.flaggedCount || 0);
@@ -51,10 +85,13 @@ const importMembers = async (req, res, next) => {
       : mode === "all"
       ? `${newOnes} contact(s) added, ${updated} updated, ${result.flaggedCount} need fixing (see Needs Fix tab)`
       : `Processed ${result.totalRows} row(s): ${newOnes} contact(s) added, ${updated} updated, ${result.failureCount} failed`;
+    const where = result.source && result.source !== require("../services/contactSync.service").SELF
+      ? ` - saved in ${result.sourceLabel}`
+      : "";
 
     return res.status(200).json({
       success: dryRun || added > 0,
-      message,
+      message: dryRun ? message : message + where,
       data: result,
     });
   } catch (error) {
@@ -148,6 +185,7 @@ const exportMembers = async (req, res, next) => {
 };
 
 module.exports = {
+  syncContacts,
   bulkDeleteNeedsFix,
   exportMembers,
   getAllMembers,

@@ -39,6 +39,8 @@ const TicketType = require("../models/ticketType.model");
 const pdfService = require("./pdf.service");
 const whatsappService = require("./whatsapp.service");
 const buildTicketDownloadBodyParams = require("../utils/buildTicketDownloadBodyParams");
+const { buildEventVarMap } = require("../utils/eventWaVars");
+const { resolveWaVars, DEFAULT_TICKET_VARS } = require("../utils/waTemplateVars");
 
 // ================= DELIVER ONE TICKET'S PDF (POST-REGISTRATION) =================
 // `ticket` must be the exact, just-saved BookingTicket mongoose document
@@ -112,10 +114,15 @@ const deliverTicketPdf = async (ticket) => {
     const recipientMobileNumber =
       ticket?.attendee?.mobileNumber || booking.mobileNumber;
 
+    // The event's own ticket template (tab 2 of Create / Edit Event) wins; blank = .env.
     const templateName =
-      process.env.CHATBOX_TICKET_TEMPLATE_NAME || "event_ticket_download";
+      String(event.waTicketTemplate || "").trim() ||
+      process.env.CHATBOX_TICKET_TEMPLATE_NAME ||
+      "event_ticket_download";
     const templateLanguage =
-      process.env.CHATBOX_TICKET_TEMPLATE_LANGUAGE || "en";
+      (event.waTicketTemplate && String(event.waTicketLanguage || "").trim()) ||
+      process.env.CHATBOX_TICKET_TEMPLATE_LANGUAGE ||
+      "en";
 
     // WhatsApp send is isolated in its own try/catch so a Chatbox-side
     // failure here is never confused in the logs with a PDF-generation
@@ -128,7 +135,19 @@ const deliverTicketPdf = async (ticket) => {
         phone: recipientMobileNumber,
         templateName,
         languageCode: templateLanguage,
-        bodyParams: buildTicketDownloadBodyParams({ booking, event, ticket }),
+        bodyParams: String(event.waTicketTemplate || "").trim()
+        ? resolveWaVars(
+            event.waTicketVars,
+            DEFAULT_TICKET_VARS,
+            buildEventVarMap({
+              event,
+              name: ticket?.attendee?.name || booking?.name,
+              guests: booking?.quantity,
+              invitationId: booking?.invitationId,
+              bookingNumber: booking?.bookingNumber,
+            })
+          )
+        : buildTicketDownloadBodyParams({ booking, event, ticket }),
         buttonParam: buildTicketDownloadBodyParams.buildTicketDownloadButtonParam(ticket),
       });
     } catch (whatsappError) {

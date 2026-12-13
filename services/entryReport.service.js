@@ -1,14 +1,11 @@
 const BookingTicket = require("../models/bookingTicket.model");
 const Event = require("../models/event.model");
-const { notRunEvent } = require("../utils/runEvent");
 const User = require("../models/user.model");
 const Admin = require("../models/admin.model");
 const TicketType = require("../models/ticketType.model");
 const AppError = require("../utils/AppError");
 const Booking = require("../models/booking.model");
 const QRCode = require("qrcode");
-// "Invitation" tab = scans of Invitation QR Cards (own module, see inviteEntryReport.service.js)
-const inviteEntryReport = require("./inviteEntryReport.service");
 const { buildInvitationUrl } = require("../utils/buildInvitationBodyParams");
 const {
   normalizeMobileSearchTerm,
@@ -400,10 +397,8 @@ const buildRowQrImage = async (ticket) => {
 // used to be part of this filter has been removed for that reason;
 // isActive (a separate, manually-controlled admin flag, untouched by
 // expiry) is preserved exactly as before.
-// "Let's Run" events are left out: their report is the Run Report.
 const activeEventFilter = () => ({
   isActive: true,
-  ...notRunEvent(),
 });
 
 // ================= RESOLVE EVENT SCOPE (SHARED) =================
@@ -542,19 +537,6 @@ const getAllEntryReports = async (query, currentUser) => {
   page = parseInt(page, 10) || 1;
   limit = parseInt(limit, 10) || 10;
   const skip = (page - 1) * limit;
-
-  // Invitation tab: scans of the Invitation QR Cards (not tied to an event / booking).
-  if (type === "invite") {
-    const [report, scope] = await Promise.all([
-      inviteEntryReport.getInviteEntryReport(query, currentUser),
-      resolveEventScope(requestedEventId),
-    ]);
-    return {
-      event: scope.event,
-      allowedPassDates: scope.eventIds.length ? await getAllowedPassDates(scope.eventIds) : [],
-      ...report,
-    };
-  }
 
   // ================= EVENT SCOPE =================
   // The frontend selects a specific event (Event dropdown) and sends its
@@ -708,10 +690,6 @@ const exportEntryReport = async (query, res, currentUser) => {
     type = "guest",
     eventId: requestedEventId,
   } = query;
-
-  if (type === "invite") {
-    return inviteEntryReport.exportInviteEntryReport(query, res, currentUser);
-  }
 
   // ================= EVENT SCOPE =================
   // Same resolution as getAllEntryReports (see resolveEventScope above):

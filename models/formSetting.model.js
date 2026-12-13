@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 
 // One row per public form that the admin can open / close from the panel
-// (key "contactForm" = /form, "letsRunForm" = /lets-run). No row yet = the
+// (key "contactForm" = /form). No row yet = the
 // default of utils/formSwitch.js applies.
 const formSettingSchema = new mongoose.Schema(
   {

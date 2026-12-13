@@ -41,6 +41,10 @@ router.post(
   memberController.importMembers
 );
 
+// Copy the contacts of the other two apps in now (also happens automatically).
+router.post("/sync-contacts", protect, memberController.syncContacts);
+router.post("/sync-lets-run", protect, memberController.syncContacts); // old name
+
 // Move members (ids, or every member matching filters) to Guest List.
 router.post("/move-to-guest-list", protect, memberController.moveToGuestList);
 

@@ -1,6 +1,5 @@
 const Booking = require("../models/booking.model");
 const Event = require("../models/event.model");
-const { notRunEvent } = require("../utils/runEvent");
 const TicketType = require("../models/ticketType.model");
 const Counter = require("../models/counters.model");
 const BookingTicket = require("../models/bookingTicket.model");
@@ -12,6 +11,8 @@ const AppError = require("../utils/AppError");
 const eventService = require("./event.service");
 const whatsappService = require("./whatsapp.service");
 const buildRegistrationBodyParams = require("../utils/buildRegistrationBodyParams");
+const { buildEventVarMap } = require("../utils/eventWaVars");
+const { resolveWaVars, DEFAULT_REG_LINK_VARS } = require("../utils/waTemplateVars");
 const generateRegistrationToken = require("../utils/generateRegistrationToken");
 // NEW single-QR invitation flow (see services/invitation.service.js).
 const invitationService = require("./invitation.service");
@@ -89,11 +90,21 @@ const sendRegistrationWhatsAppNotification = async (booking, event, tickets) => 
   }
 
   const templateName =
-    process.env.CHATBOX_REGISTRATION_TEMPLATE_NAME || "event_registration_link";
+    String(event.waRegLinkTemplate || "").trim() ||
+    process.env.CHATBOX_REGISTRATION_TEMPLATE_NAME ||
+    "event_registration_link";
   const templateLanguage =
-    process.env.CHATBOX_REGISTRATION_TEMPLATE_LANGUAGE || "en";
+    (event.waRegLinkTemplate && String(event.waRegLinkLanguage || "").trim()) ||
+    process.env.CHATBOX_REGISTRATION_TEMPLATE_LANGUAGE ||
+    "en";
 
-  const bodyParams = buildRegistrationBodyParams({ booking, event });
+  const bodyParams = String(event.waRegLinkTemplate || "").trim()
+    ? resolveWaVars(
+        event.waRegLinkVars,
+        DEFAULT_REG_LINK_VARS,
+        buildEventVarMap({ event, name: booking.name, guests: booking.quantity, bookingNumber: booking.bookingNumber })
+      )
+    : buildRegistrationBodyParams({ booking, event });
 
   // Same token every ticket of this booking would otherwise be sent
   // individually for — using the first one is sufficient since the
@@ -991,7 +1002,6 @@ const resolveEventScope = async (eventId) => {
     const event = await Event.findOne({
       _id: eventId,
       isDeleted: { $ne: true },
-      ...notRunEvent(),
     }).select("_id title startDateTime endDateTime");
 
     return event ? { eventIds: [event._id], events: [event] } : { eventIds: [], events: [] };
@@ -1000,7 +1010,6 @@ const resolveEventScope = async (eventId) => {
   const activeEvents = await Event.find({
     isActive: true,
     isDeleted: { $ne: true },
-    ...notRunEvent(),
   })
     .sort({ startDateTime: 1 })
     .select("_id title startDateTime endDateTime");
