@@ -6,6 +6,7 @@ const TicketType = require("../models/ticketType.model");
 const AppError = require("../utils/AppError");
 const Booking = require("../models/booking.model");
 const QRCode = require("qrcode");
+const inviteEntryReportService = require("./inviteEntryReport.service");
 const { buildInvitationUrl } = require("../utils/buildInvitationBodyParams");
 const {
   normalizeMobileSearchTerm,
@@ -538,6 +539,12 @@ const getAllEntryReports = async (query, currentUser) => {
   limit = parseInt(limit, 10) || 10;
   const skip = (page - 1) * limit;
 
+  // "Invitation" tab: scans of the Invitation QR Cards (no booking / event behind them).
+  if (type === "invite") {
+    const result = await inviteEntryReportService.getInviteEntryReport(query, currentUser);
+    return { event: null, allowedPassDates: [], ...result };
+  }
+
   // ================= EVENT SCOPE =================
   // The frontend selects a specific event (Event dropdown) and sends its
   // id as eventId, or sends no eventId at all for "All Events" — the
@@ -690,6 +697,11 @@ const exportEntryReport = async (query, res, currentUser) => {
     type = "guest",
     eventId: requestedEventId,
   } = query;
+
+  // "Invitation" tab export (Invitation QR Cards scans).
+  if (type === "invite") {
+    return inviteEntryReportService.exportInviteEntryReport(query, res, currentUser);
+  }
 
   // ================= EVENT SCOPE =================
   // Same resolution as getAllEntryReports (see resolveEventScope above):

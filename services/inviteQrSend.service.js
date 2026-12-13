@@ -16,15 +16,31 @@ const uploadToLocal = require("../utils/localUpload.util");
 const whatsappService = require("./whatsapp.service");
 const { generateCard } = require("./inviteCard.service"); // existing, unchanged
 const { getOrCreate } = require("./inviteCardQr.service");
+const { getDefaultEvent } = require("../utils/defaultEvent");
+const { resolveWaVars, DEFAULT_INVITE_CARD_VARS } = require("../utils/waTemplateVars");
+const { buildEventVarMap, getEventTemplate } = require("../utils/eventWaVars");
 const { buildQrCardPng } = require("../utils/inviteQrStrip");
 
-const getTemplate = () => {
+// The message of the ACTIVE EVENT wins (Create / Edit Event -> tab 2 "Invitation card message":
+// template, language and variables). It must be an approved image-header template, because the
+// card + QR is sent as its header image. Blank on the event = the .env template below.
+const getTemplate = async () => {
+  let event = null;
+  try {
+    event = await getDefaultEvent();
+  } catch (error) {
+    console.error("Invite QR card: could not read the active event:", error?.message || error);
+  }
+
+  const own = event ? getEventTemplate(event, "InviteCard") : null;
+  if (own) return { name: own.name, language: own.language, event };
+
   const name = String(
     process.env.CHATBOX_INVITE_QR_CARD_TEMPLATE_NAME || process.env.CHATBOX_INVITE_CARD_TEMPLATE_NAME || ""
   ).trim();
   if (!name) {
     throw new AppError(
-      "Set CHATBOX_INVITE_QR_CARD_TEMPLATE_NAME (or CHATBOX_INVITE_CARD_TEMPLATE_NAME) in the backend .env, with an approved image-header WhatsApp template.",
+      "No template found. Set \"Invitation card message\" in Create / Edit Event (tab 2) with an approved image-header WhatsApp template (or CHATBOX_INVITE_QR_CARD_TEMPLATE_NAME in the backend .env).",
       500
     );
   }
@@ -33,6 +49,7 @@ const getTemplate = () => {
     language: String(
       process.env.CHATBOX_INVITE_QR_CARD_TEMPLATE_LANGUAGE || process.env.CHATBOX_INVITE_CARD_TEMPLATE_LANGUAGE || "en"
     ).trim(),
+    event: null,
   };
 };
 
@@ -118,7 +135,7 @@ const sendOne = async (guest, template) => {
       templateName: template.name,
       languageCode: template.language,
       imageUrl: saved.url.replace("/uploads/", "/api/uploads/"),
-      bodyParams: [cleanTemplateName(guest.name)],
+      bodyParams: buildBodyParams(guest, template),
     });
   } catch (err) {
     err.cardUrl = saved.url;
@@ -126,6 +143,16 @@ const sendOne = async (guest, template) => {
   }
   return { qr, saved };
 };
+
+// {{1}}, {{2}} ... of the template: the variables listed on the event (blank = guest name only).
+const buildBodyParams = (guest, template) =>
+  template.event
+    ? resolveWaVars(
+        template.event.waInviteCardVars,
+        DEFAULT_INVITE_CARD_VARS,
+        buildEventVarMap({ event: template.event, name: cleanTemplateName(guest.name) })
+      )
+    : [cleanTemplateName(guest.name)];
 
 const processOne = async (id, template) => {
   const guest = await InviteGuest.findById(id).lean();
@@ -165,7 +192,7 @@ const runQueue = async (ids, template) => {
 
 // POST /send  { ids?: [], all?: true, includeSent?: false }
 const send = async ({ ids, all, includeSent = false }) => {
-  const template = getTemplate();
+  const template = await getTemplate();
   if (workerRunning) throw new AppError("QR cards are already being sent. Please wait for it to finish.", 409);
 
   const guestFilter = {};
