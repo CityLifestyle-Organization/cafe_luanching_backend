@@ -23,7 +23,7 @@ const ENV_KEY = {
   cafe: "CAFE_LAUNCHING_MONGO_URI",
 };
 
-const LABEL = { cl: "City Lifestyle", lr: "Let's Run", cafe: "Cafe Launching" };
+const LABEL = { cl: "Parv", lr: "Let's Run", cafe: "Achieve" };
 
 const promises = {};
 

@@ -506,7 +506,7 @@ const releaseSlotsForContacts = async (contacts = [], opts = {}) => {
 };
 
 // Public-form fields -> Member fields.
-const saveAsMember = async (data, link, files = null) => {
+const saveAsMember = async (data, link, files = null, source = "") => {
   const categoryName = async (id) => {
     if (!id) return "";
     const category = await CompanyCategory.findById(id).select("name").lean();
@@ -537,7 +537,7 @@ const saveAsMember = async (data, link, files = null) => {
         : Array.isArray(data.references)
         ? data.references
         : [],
-      source: link ? "Form Link" : "Public Form",
+      source: link ? "Form Link" : source || "Public Form",
     },
     (link && link.createdBy) || null,
     files
@@ -693,7 +693,7 @@ const mergeReferencesIntoMember = async (local, references) => {
 //                                        only a NEW Reference name is merged in
 // Never throws - a Contact Book problem must not stop the Guest List entry.
 // `link` is null for the plain public form (/city-lifestyle).
-const addToContactBookIfMissing = async (data, link = null, files = null) => {
+const addToContactBookIfMissing = async (data, link = null, files = null, source = "") => {
   try {
     const local = (normalizeMobileNumber(data.whatsappNumber) || "").slice(2);
     const inContactBook = local
@@ -701,13 +701,30 @@ const addToContactBookIfMissing = async (data, link = null, files = null) => {
       : false;
 
     if (!inContactBook) {
-      await saveAsMember(data, link, files);
+      await saveAsMember(data, link, files, source);
     } else {
       await mergeReferencesIntoMember(local, submissionReferences(data, link));
     }
   } catch (error) {
     console.error("Public form: could not add to Contact Book:", error.message);
   }
+};
+
+// /creator form: the creator goes ONLY to the Contact Book (Member List), with
+// Source = "Achieve". Not added to the Guest List. If the number is already in
+// the Contact Book nothing new is added (only the Reference is merged). Unlike
+// addToContactBookIfMissing, an error here is thrown so the person is told.
+const saveCreatorToContactBook = async (data, files = null) => {
+  const local = (normalizeMobileNumber(data.whatsappNumber) || "").slice(2);
+  const inContactBook = local
+    ? await Member.exists({ mobile: local, mobileStatus: "valid" })
+    : false;
+
+  if (inContactBook) {
+    await mergeReferencesIntoMember(local, submissionReferences(data, null));
+    return;
+  }
+  await saveAsMember(data, null, files, "Achieve");
 };
 
 // Number is already a GUEST (second link / second submit): the guest row is
@@ -732,6 +749,7 @@ module.exports = {
   attachLink,
   submitThroughLink,
   addToContactBookIfMissing,
+  saveCreatorToContactBook,
   mergeReferenceIntoContactBook,
   releaseSlotsForContacts,
   releaseSlot,
