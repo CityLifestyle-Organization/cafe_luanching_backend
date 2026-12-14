@@ -43,7 +43,7 @@ const corsOptions = {
     ...extraOrigins,
     "https://citylifestyleindia.com",
     "https://www.citylifestyleindia.com",
-    "https://citylifestyle-frontend-y9y3.vercel.app",
+    "https://achieve.citylifestyleindia.com",
     "http://localhost:5173",
     "http://localhost:5174",
     "http://localhost:5175",
