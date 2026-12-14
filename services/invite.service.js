@@ -8,6 +8,7 @@ const { normalizeMobileNumber } = require("../utils/normalizeMobileNumber");
 const uploadToLocal = require("../utils/localUpload.util");
 const whatsappService = require("./whatsapp.service");
 const cardService = require("./inviteCard.service");
+const { getAlsoTextTemplate, sendAlsoText } = require("./inviteTextAlso.service");
 const { getDefaultEvent } = require("../utils/defaultEvent");
 const { resolveWaVars, DEFAULT_INVITE_CARD_VARS, DEFAULT_INVITE_TEXT_VARS } = require("../utils/waTemplateVars");
 const { buildEventVarMap, getEventTemplate } = require("../utils/eventWaVars");
@@ -240,12 +241,34 @@ const getEnvTemplate = () => {
 // message") wins - no .env change needed for a new event. Blank = the .env templates above.
 // The event template is an image-header (card) template; {{1}}, {{2}} ... follow the
 // variables listed on the event (blank = {{1}} guest name only).
-const getTemplate = async () => {
+// withText = the admin ticked "Also send text message": the CARD goes first (never replaced by the
+// text) and the text template follows as a second message to the same guest.
+const getTemplate = async (withText = false) => {
   let event = null;
   try {
     event = await getDefaultEvent();
   } catch (error) {
     console.error("Invite card: could not read the active event:", error?.message || error);
+  }
+
+  if (withText) {
+    const alsoText = await getAlsoTextTemplate(); // clear error if no text template is set
+    const ownCard = event ? getEventTemplate(event, "InviteCard") : null;
+    if (ownCard) return { name: ownCard.name, language: ownCard.language, textOnly: false, event, alsoText };
+
+    const cardName = String(process.env.CHATBOX_INVITE_CARD_TEMPLATE_NAME || "").trim();
+    if (!cardName) {
+      throw new AppError(
+        'No card message is set. Fill "Invite Cards message" in Create / Edit Event (tab 2) (or CHATBOX_INVITE_CARD_TEMPLATE_NAME in the backend .env).',
+        400
+      );
+    }
+    return {
+      name: cardName,
+      language: String(process.env.CHATBOX_INVITE_CARD_TEMPLATE_LANGUAGE || "en").trim(),
+      textOnly: false,
+      alsoText,
+    };
   }
 
   // Text-only message (no card image) of the event: Create / Edit Event -> "Invite Cards text message".
@@ -280,7 +303,7 @@ const buildBodyParams = (guest, template) =>
       )
     : [cleanTemplateName(guest.name)];
 
-const sendOne = async (guest, template) => {
+const sendCard = async (guest, template) => {
   // TEXT mode: no card, no image upload - just the approved text template.
   if (template.textOnly) {
     await whatsappService.sendTemplateMessage({
@@ -348,6 +371,13 @@ const sendOne = async (guest, template) => {
   return saved;
 };
 
+// The card (or the text-only message), and - when "Also send text message" is ticked - the text.
+const sendOne = async (guest, template) => {
+  const saved = await sendCard(guest, template);
+  if (template.alsoText) await sendAlsoText(guest, template.alsoText);
+  return saved;
+};
+
 const processOne = async (id, template) => {
   const guest = await InviteGuest.findById(id);
   if (!guest) return;
@@ -389,8 +419,8 @@ const runQueue = async (ids, template) => {
 
 // POST /send  { ids?: [] , all?: true , includeSent?: false }
 // all=true  -> every pending + failed guest.
-const send = async ({ ids, all, includeSent = false }) => {
-  const template = await getTemplate(); // fails fast with a clear message
+const send = async ({ ids, all, includeSent = false, withText = false }) => {
+  const template = await getTemplate(withText === true || withText === "true"); // fails fast with a clear message
 
   if (workerRunning) {
     throw new AppError("Invitations are already being sent. Please wait for it to finish.", 409);

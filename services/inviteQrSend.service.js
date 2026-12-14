@@ -103,6 +103,7 @@ const list = async ({ page = 1, limit = 10, search = "", status = "" }) => {
       sentAt: q?.sentAt || null,
       cardUrl: q?.cardUrl || "",
       scannedAt: q?.scannedAt || null,
+      guestsCount: q?.guestsCount || 0,
     };
   });
 
@@ -231,6 +232,8 @@ const resetStuck = async () => {
 };
 
 // A sample card with a SAMPLE QR (not saved anywhere) so the admin can see the layout.
-const preview = async (name) => buildQrCardPng(await generateCard(name), "12345678");
+// styleOverride = name position / size / colour the admin is trying in the preview popup.
+const preview = async (name, styleOverride = {}) =>
+  buildQrCardPng(await generateCard(name, styleOverride), "12345678");
 
 module.exports = { list, send, resetStuck, preview };
