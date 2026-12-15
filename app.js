@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const morgan = require("morgan");
 const path = require("path");
+const { UPLOAD_ROOT } = require("./config/uploadPaths");
 const healthRoutes = require("./routes/health.routes");
 const authRoutes = require("./routes/auth.routes");
 const userRoutes = require("./routes/user.routes");
@@ -139,13 +140,13 @@ app.use("/api/blocklist", require("./routes/blocklist.routes"));
 app.use("/api/members", memberRoutes);
 
 // image 
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/uploads", express.static(UPLOAD_ROOT));
 
 // Same folder, also reachable under /api. On the live IIS server a request for
 // /uploads/<file that exists on disk> is answered by IIS itself (empty 404) and
 // never reaches Node, while /api/* always does. The frontend uses this address
 // to show images (utilits/imageUrl.js).
-app.use("/api/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/api/uploads", express.static(UPLOAD_ROOT));
 
 // ---------- 404 Handler ----------
 app.use((req, res) => {

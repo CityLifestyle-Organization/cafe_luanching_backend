@@ -19,7 +19,12 @@
 const fs = require("fs");
 const path = require("path");
 
-const UPLOAD_ROOT = path.join(__dirname, "..", "uploads");
+// UPLOAD_DIR (optional, set in the hosting panel / .env) = absolute folder OUTSIDE the project.
+// A deploy that replaces or cleans the project folder then never touches the uploaded files.
+// Not set -> the old default (<project>/uploads).
+const UPLOAD_ROOT = process.env.UPLOAD_DIR && process.env.UPLOAD_DIR.trim()
+  ? path.resolve(process.env.UPLOAD_DIR.trim())
+  : path.join(__dirname, "..", "uploads");
 
 const PUBLIC_BASE_URL = (process.env.PUBLIC_API_URL || "https://api.citylifestyleindia.com")
   .trim()
@@ -46,6 +51,18 @@ const KNOWN_SUBFOLDERS = Object.values(FOLDER_MAP);
 KNOWN_SUBFOLDERS.forEach((sub) => {
   fs.mkdirSync(path.join(UPLOAD_ROOT, sub), { recursive: true });
 });
+
+// Shown in the server log on every start, so you can see WHERE files are really saved.
+let writable = true;
+try {
+  fs.mkdirSync(UPLOAD_ROOT, { recursive: true });
+  fs.accessSync(UPLOAD_ROOT, fs.constants.W_OK);
+} catch (error) {
+  writable = false;
+}
+console.log(
+  `[uploads] folder: ${UPLOAD_ROOT} | UPLOAD_DIR ${process.env.UPLOAD_DIR ? "is set" : "is NOT set (using project/uploads)"} | writable: ${writable}`
+);
 
 module.exports = {
   UPLOAD_ROOT,
