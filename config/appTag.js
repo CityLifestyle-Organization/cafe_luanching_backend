@@ -10,6 +10,6 @@
 //   - which other apps are read (every other tag = another app's database)
 const VALID = ["cl", "creator", "lr", "cafe", "sparkle"];
 const raw = String(process.env.APP_TAG || "cafe").trim().toLowerCase();
-const APP_TAG = VALID.includes(raw) ? raw : "cl";
+const APP_TAG = VALID.includes(raw) ? raw : "cafe";
 
 module.exports = { APP_TAG, VALID };

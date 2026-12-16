@@ -15,6 +15,7 @@ const { personsOf } = require("../utils/persons");
 const contactService = require("./contact.service");
 const memberService = require("./member.service");
 const contactDuplicateService = require("./contactDuplicate.service");
+const { APP_TAG } = require("../config/appTag");
 const ContactDuplicate = require("../models/contactDuplicate.model");
 
 const MAX_QUANTITY = 1000;
@@ -617,7 +618,7 @@ const submitThroughLink = async (link, data, files) => {
   // FIRST - and this link's name is only added to the guest's References.
   if (alreadyGuest) {
     await mergeIntoExistingGuest(alreadyGuest, link, data, files);
-    await mergeReferenceIntoContactBook(data, link);
+    await addToContactBookIfMissing(data, link, files);
     return;
   }
 
@@ -644,7 +645,7 @@ const submitThroughLink = async (link, data, files) => {
     if (!winner) throw error;
 
     await mergeIntoExistingGuest(winner, link, data, files);
-    await mergeReferenceIntoContactBook(data, link);
+    await addToContactBookIfMissing(data, link, files);
     return;
   }
 
@@ -703,6 +704,12 @@ const addToContactBookIfMissing = async (data, link = null, files = null) => {
     if (!inContactBook) {
       await saveAsMember(data, link, files);
     } else {
+      // Already there, maybe only as another app's contact: tag it with THIS
+      // app too. A member with no tags already belongs to this app.
+      await Member.updateOne(
+        { mobile: local, mobileStatus: "valid", "sources.0": { $exists: true } },
+        { $addToSet: { sources: APP_TAG } }
+      );
       await mergeReferencesIntoMember(local, submissionReferences(data, link));
     }
   } catch (error) {

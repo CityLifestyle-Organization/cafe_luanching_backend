@@ -102,7 +102,7 @@ const requireLinkWhileClosed = async (req, res, next) => {
     return res.status(410).json({
       success: false,
       message:
-        "Registrations are full for this event. Thank you for your interest in Parv - we will meet you at the next event!",
+        "Registrations are full for this event. Thank you for your interest in Achieve - we will meet you at the next event!",
     });
   } catch (error) {
     return next(error);
@@ -188,6 +188,11 @@ router.post(
           { source: "form" }
         );
 
+        // A duplicate guest may still be missing from the Contact Book.
+        if (duplicate) {
+          await formLinkService.addToContactBookIfMissing(req.body, null, req.files);
+        }
+
         // Public submissions wait for an admin to approve them in Contact List.
         if (!duplicate) {
           try {
@@ -210,6 +215,7 @@ router.post(
                 })
               : null;
             if (!parked) throw error;
+            await formLinkService.addToContactBookIfMissing(req.body, null, req.files);
           }
         }
       }
@@ -228,7 +234,7 @@ router.post(
       return res.status(201).json({
         success: true,
         message:
-          "Thank you! Your details have been received. Our team will review them and inform you whether your participation in Parv is confirmed.",
+          "Thank you! Your details have been received. Our team will review them and inform you whether your participation in Achieve is confirmed.",
       });
     } catch (error) {
       next(error);
