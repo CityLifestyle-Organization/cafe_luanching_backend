@@ -33,34 +33,7 @@ const PUBLIC_CATEGORY_NAMES = [
   /^\s*influencers?\s*(&|and)\s*content\s*creators?\s*$/i,
 ];
 
-// The /creator page (POST/GET ...?form=creator) has ONE category: "Creator".
-// It is created automatically the first time if it does not exist yet.
-const CREATOR_CATEGORY_RE = /^\s*creators?\s*$/i;
-const isCreatorForm = (req) => req.query.form === "creator";
-
-const findCreatorCategory = async () => {
-  const find = async () => {
-    const categories = await CompanyCategory.find({ isDeleted: { $ne: true } })
-      .select("name")
-      .lean();
-    return categories.find((c) => CREATOR_CATEGORY_RE.test(c.name || ""));
-  };
-
-  let found = await find();
-  if (!found) {
-    try {
-      await CompanyCategory.create({ name: "Creator" });
-    } catch (error) {
-      // created at the same moment by another request - just read it again
-    }
-    found = await find();
-  }
-  return found ? [found] : [];
-};
-
-const findPublicCategories = async (creator = false) => {
-  if (creator) return findCreatorCategory();
-
+const findPublicCategories = async () => {
   const categories = await CompanyCategory.find({ isDeleted: { $ne: true } })
     .select("name")
     .lean();
@@ -72,7 +45,7 @@ const findPublicCategories = async (creator = false) => {
 // Category dropdown for the public form (id + name only) - the two allowed categories.
 router.get("/categories", async (req, res, next) => {
   try {
-    const allowed = await findPublicCategories(isCreatorForm(req));
+    const allowed = await findPublicCategories();
 
     return res.status(200).json({ success: true, data: allowed });
   } catch (error) {
@@ -125,8 +98,7 @@ const rateLimit = (req, res, next) =>
 // (?link=<token>) has its own status and is not affected by this switch.
 const requireLinkWhileClosed = async (req, res, next) => {
   try {
-    // The /creator form has no open / close switch and no share link.
-    if (isCreatorForm(req) || req.query.link || (await isFormOpen("contact"))) return next();
+    if (req.query.link || (await isFormOpen("contact"))) return next();
     return res.status(410).json({
       success: false,
       message:
@@ -153,7 +125,7 @@ const requirePublicCategory = async (req, res, next) => {
     const sent = String(req.body.companyCategory || "").trim();
     if (!sent) throw new AppError("Company Category is required.", 400);
 
-    const allowed = await findPublicCategories(isCreatorForm(req));
+    const allowed = await findPublicCategories();
     if (!allowed.some((c) => String(c._id) === sent)) {
       throw new AppError("Please choose a valid Company Category.", 400);
     }
@@ -165,32 +137,6 @@ const requirePublicCategory = async (req, res, next) => {
   }
 };
 
-// /creator form: no Entry Type (always Single = 1 person). Instagram link and
-// profile photo are optional.
-const prepareCreatorForm = (req, res, next) => {
-  try {
-    if (!isCreatorForm(req)) return next();
-
-    req.body.entryType = "Single";
-    delete req.body.persons;
-
-    // Area and Reference are not compulsory on this form. The shared
-    // validator / Contact Book still need a value, so fill a default.
-    if (!String(req.body.area || "").trim()) req.body.area = "-";
-    if (!Array.isArray(req.body.references) || req.body.references.length === 0) {
-      req.body.references = ["Achieve"];
-    }
-
-    return next();
-  } catch (error) {
-    return next(error);
-  }
-};
-
-// The /creator form never uses a share link (?link=...).
-const attachLinkUnlessCreator = (req, res, next) =>
-  isCreatorForm(req) ? next() : formLinkService.attachLink(req, res, next);
-
 router.post(
   "/",
   requireLinkWhileClosed,
@@ -198,7 +144,6 @@ router.post(
   contactUpload,
   honeypot,
   parseContactFormData,
-  prepareCreatorForm,
   // `persons` only means something for Manual (validated 1 - 10 by the
   // validator); for Single / Couple it is ignored.
   (req, res, next) => {
@@ -206,7 +151,7 @@ router.post(
     next();
   },
   requirePublicCategory,
-  attachLinkUnlessCreator, // ?link=<token>: forces the link's name as Reference
+  formLinkService.attachLink, // ?link=<token>: forces the link's name as Reference
   createContactValidation,
   validate,
   // Block List: a blocked number (or blocked spouse number) is STILL saved,
@@ -230,11 +175,7 @@ router.post(
   },
   async (req, res, next) => {
     try {
-      if (isCreatorForm(req)) {
-        // /creator form: Contact Book (Member List) ONLY, Source = "Achieve".
-        // Nothing is added to the Guest List.
-        await formLinkService.saveCreatorToContactBook(req.body, req.files);
-      } else if (req.formLink) {
+      if (req.formLink) {
         // Counts one place on the link, then saves in Contact List / Member List.
         await formLinkService.submitThroughLink(req.formLink, req.body, req.files);
       } else {
@@ -277,15 +218,12 @@ router.post(
       // delays or fails the form (errors are logged inside the service).
       // Sent to EVERY submission, blocked numbers included, so a blocked
       // person gets the same reply as everyone else and cannot tell.
-      // /creator form: no WhatsApp message is sent.
-      if (!isCreatorForm(req)) {
-        sendRegistrationAck({
-          name: req.body.fullName,
-          phone: req.body.whatsappNumber,
-          // Link form: the link's name (set by attachLink). Normal form: what they typed.
-          references: req.body.references,
-        });
-      }
+      sendRegistrationAck({
+        name: req.body.fullName,
+        phone: req.body.whatsappNumber,
+        // Link form: the link's name (set by attachLink). Normal form: what they typed.
+        references: req.body.references,
+      });
 
       return res.status(201).json({
         success: true,
