@@ -4,12 +4,12 @@
 //
 //   tag "cl"   = City Lifestyle      tag "lr" = Let's Run      tag "cafe" = Cafe Launching
 //
-// This app is "cafe". Its Contact Book (Member) also shows the contacts of the
+// This app is "cl". Its Contact Book (Member) also shows the contacts of the
 // OTHER two apps, copied in here (read-only copy of THEIR own contacts):
 //
-//   Member.sources = ["cafe"]            contact of this app only
+//   Member.sources = ["cl"]            contact of this app only
 //   Member.sources = ["lr"]                 contact of another app
-//   Member.sources = ["cafe","lr"]       the SAME number is in both (one row, two tags)
+//   Member.sources = ["cl","lr"]       the SAME number is in both (one row, two tags)
 //
 // A number that already exists gets the extra tag (no second row): names are merged
 // and EMPTY fields are filled - existing values are never overwritten.
@@ -26,9 +26,11 @@ const AppError = require("../utils/AppError");
 const { mergeNames } = require("../utils/mergeNames");
 const { toReferenceList } = require("../utils/splitReferences");
 const { getConnection, isConfigured, LABEL } = require("../config/remoteDbs");
+const { APP_TAG } = require("../config/appTag");
 
-const SELF = "cafe";
-const ALL_TAGS = ["cl", "lr", "cafe"];
+// This app's own tag comes from APP_TAG in .env ("cl" = Parv, "creator" = City Lifestyle).
+const SELF = APP_TAG;
+const ALL_TAGS = ["cl", "creator", "lr", "cafe", "sparkle"];
 const REMOTES = ALL_TAGS.filter((t) => t !== SELF);
 const FULL_EVERY_MS = 10 * 60 * 1000; // a full check (also removes deleted contacts)
 const FRESH_EVERY_MS = 2 * 60 * 1000; // a quick check of changed contacts
@@ -51,21 +53,64 @@ const FILL_FIELDS = [
 
 const looseSchema = () => new mongoose.Schema({}, { strict: false, autoIndex: false });
 
+// Collection that holds the contacts of each app.
+//   Let's Run -> contactbooks, Sparkle -> sparkle_entries, the others -> members.
+const READ_COLLECTION = { lr: "contactbooks", sparkle: "sparkle_entries" };
+
 const getReadModel = (connection, tag) =>
   connection.models.ContactRead ||
-  connection.model("ContactRead", looseSchema(), tag === "lr" ? "contactbooks" : "members");
+  connection.model("ContactRead", looseSchema(), READ_COLLECTION[tag] || "members");
 
 // Only the contacts that BELONG to that app.
 //   Let's Run   : contactbooks with tag "lr"
 //   CL / Cafe   : members whose sources has their own tag (no sources = their own)
+//   Sparkle     : sparkle_entries marked "fit" (not deleted)
 const nativeQuery = (tag) =>
-  tag === "lr"
+  tag === "sparkle"
+    ? { status: "fit", isDeleted: { $ne: true } }
+    : tag === "lr"
     ? { tags: "lr" }
     : { mobileStatus: "valid", $or: [{ sources: tag }, { sources: { $exists: false } }] };
 
 const httpOnly = (v) => (/^https?:\/\//i.test(v || "") ? text(v) : "");
 
-const fromRemote = (row) => ({
+// Sparkle saves the photo as a relative path (/uploads/sparkle/x.jpg). Other apps
+// cannot open that, so it is turned into a full address with SPARKLE_PUBLIC_URL
+// (e.g. https://api.sparkle-domain.com). Not set -> no photo is copied.
+const sparkleImage = (v) => {
+  const s = text(v);
+  if (!s) return "";
+  if (/^https?:\/\//i.test(s)) return s;
+  const base = String(process.env.SPARKLE_PUBLIC_URL || "").trim().replace(/\/+$/, "");
+  return base ? `${base}${s.startsWith("/") ? "" : "/"}${s}` : "";
+};
+
+// Sparkle row (SparkleEntry) -> the same shape as a Contact Book member.
+const fromSparkle = (row) => ({
+  name: text(row.fullName),
+  mobile: text(row.whatsappNumber),
+  email: text(row.email).toLowerCase(),
+  profession: text(row.companyCategory),
+  companyName: text(row.companyName),
+  area: text(row.area),
+  city: "",
+  state: "",
+  designation: text(row.designation),
+  address: text(row.address),
+  instagramId: text(row.instagramId),
+  relationship: "Single",
+  spouseName: "",
+  spouseMobile: "",
+  spouseInstagramId: "",
+  spouseProfession: "",
+  profileImage: sparkleImage(row.profileImage),
+  spouseProfileImage: "",
+  references: Array.isArray(row.references) ? row.references.map(text).filter(Boolean) : [],
+  remark: "",
+  memberStatus: "Active",
+});
+
+const fromMember = (row) => ({
   name: text(row.name),
   mobile: text(row.mobile),
   email: text(row.email).toLowerCase(),
@@ -88,6 +133,8 @@ const fromRemote = (row) => ({
   remark: text(row.remark),
   memberStatus: text(row.memberStatus).toLowerCase() === "inactive" ? "Inactive" : "Active",
 });
+
+const fromRemote = (row, tag) => (tag === "sparkle" ? fromSparkle(row) : fromMember(row));
 
 // -> { insert } | { update: { set } }
 // inc = cleaned incoming contact, tag = which app it belongs to.
@@ -184,7 +231,7 @@ const syncFrom = (tag, { full = false } = {}) => {
     };
 
     for await (const row of Remote.find(query).lean().cursor()) {
-      const inc = fromRemote(row);
+      const inc = fromRemote(row, tag);
       if (!/^[6-9]\d{9}$/.test(inc.mobile) || !inc.name) continue;
       batch.push(inc);
       if (batch.length >= 500) await flush();
@@ -307,10 +354,13 @@ const contactBookWriteSchema = new mongoose.Schema(
 );
 
 // the same fields in the other app's name for the "note" column
-const NOTE_FIELD = { lr: "sourceNote", cl: "source", cafe: "source" };
+const NOTE_FIELD = { lr: "sourceNote", cl: "source", creator: "source", cafe: "source" };
 
 // -> { blocked: true } | { created: true } | { merged: true }
 const writeToSystem = async (target, inc, adminId = null) => {
+  if (target === "sparkle") {
+    throw new AppError("Contacts cannot be imported into Sparkle from here. Sparkle contacts come from its own form.", 400);
+  }
   if (target === SELF || !REMOTES.includes(target)) throw new AppError("Invalid Source.", 400);
   if (!isConfigured(target)) {
     throw new AppError(

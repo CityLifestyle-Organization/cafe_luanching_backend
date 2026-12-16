@@ -76,14 +76,16 @@ const memberSchema = new mongoose.Schema(
     // "Status" column of the sheet (e.g. Active).
     memberStatus: { type: String, trim: true, default: "Active" },
 
-    // Where the contact comes from: "cl" = City Lifestyle, "lr" = Let's Run,
-    // "cafe" = Cafe Launching. The SAME number in two apps has both tags. A member
-    // saved before this field existed (no value) belongs to THIS app ("cafe").
-    sources: { type: [{ type: String, enum: ["cl", "lr", "cafe"] }], default: ["cafe"] },
+    // Where the contact comes from: "cl" = Parv, "creator" = City Lifestyle, "lr" = Let's Run,
+    // "cafe" = Achieve. The SAME number in two apps has both tags. A member
+    // saved before this field existed (no value) belongs to THIS app (APP_TAG).
+    sources: { type: [{ type: String, enum: ["cl", "lr", "cafe", "creator", "sparkle"] }], default: () => [require("../config/appTag").APP_TAG] },
     // Mark the rows seen by the last full sync of each other app.
     clSyncStamp: { type: String, default: "" },
     lrSyncStamp: { type: String, default: "" },
     cafeSyncStamp: { type: String, default: "" },
+    creatorSyncStamp: { type: String, default: "" },
+    sparkleSyncStamp: { type: String, default: "" },
 
     // Editions this member has already been moved to (Guest List).
     movedTo: {

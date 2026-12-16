@@ -1,29 +1,28 @@
 // config/remoteDbs.js
 //
-// City Lifestyle (cl), Let's Run (lr) and Cafe Launching (cafe) each have their
-// OWN database. Every app opens a second, third connection to the OTHER two so
-// that the Contact Book of each app shows the data of all three:
+// Every app has its OWN database. Each app opens extra (read) connections to the
+// OTHER apps so that the Contact Book of each app shows the data of all of them.
 //
-//   City Lifestyle contact book = City Lifestyle + Let's Run + Cafe Launching
-//   Let's Run contact book      = Let's Run + City Lifestyle + Cafe Launching
-//   Cafe Launching contact book = Cafe Launching + City Lifestyle + Let's Run
+//   tag "cl"      = Parv             .env key  PARV_MONGO_URI
+//   tag "creator" = City Lifestyle   .env key  CITY_LIFESTYLE_MONGO_URI
+//   tag "lr"      = Let's Run        .env key  LETS_RUN_MONGO_URI
+//   tag "cafe"    = Achieve          .env key  CAFE_LAUNCHING_MONGO_URI
+//   tag "sparkle" = Sparkle          .env key  SPARKLE_MONGO_URI
 //
-// .env (add the addresses of the OTHER two apps, e.g. in Cafe Launching):
-//   CITY_LIFESTYLE_MONGO_URI=mongodb+srv://user:pass@cluster/<city-lifestyle-db>
-//   LETS_RUN_MONGO_URI=mongodb+srv://user:pass@cluster/<lets-run-db>
-//   CAFE_LAUNCHING_MONGO_URI=mongodb+srv://user:pass@cluster/<cafe-launching-db>
-//
+// Put the addresses of the OTHER apps in .env (never the address of the app itself).
 // An address that is not set -> that app is simply not shown (everything else works).
 // A connection is opened on first use (not at start-up): a wrong address never stops the server.
 const mongoose = require("mongoose");
 
 const ENV_KEY = {
-  cl: "CITY_LIFESTYLE_MONGO_URI",
+  cl: "PARV_MONGO_URI",
+  creator: "CITY_LIFESTYLE_MONGO_URI",
   lr: "LETS_RUN_MONGO_URI",
   cafe: "CAFE_LAUNCHING_MONGO_URI",
+  sparkle: "SPARKLE_MONGO_URI",
 };
 
-const LABEL = { cl: "Parv", lr: "Let's Run", cafe: "Achieve" };
+const LABEL = { cl: "Parv", creator: "City Lifestyle", lr: "Let's Run", cafe: "Achieve", sparkle: "Sparkle" };
 
 const promises = {};
 
