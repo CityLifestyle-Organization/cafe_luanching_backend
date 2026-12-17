@@ -102,7 +102,7 @@ const sendInvitationCardsToContacts = async ({ ids }) => {
         phone: contact.whatsappNumber,
         templateName: own ? own.name : templateName,
         languageCode: own ? own.language : languageCode,
-        imageUrl: saved.url.replace("/uploads/", "/api/uploads/"),
+        imageBuffer: jpg,
         bodyParams: own
           ? resolveWaVars(
               event.waGuestCardVars,

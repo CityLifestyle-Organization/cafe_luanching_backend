@@ -353,7 +353,7 @@ const sendCard = async (guest, template) => {
       phone: guest.mobileNumber,
       templateName: template.name,
       languageCode: template.language,
-      imageUrl: saved.url.replace("/uploads/", "/api/uploads/"),
+      imageBuffer: jpg,
       bodyParams: buildBodyParams(guest, template),
     });
   } catch (err) {

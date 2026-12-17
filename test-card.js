@@ -1,12 +1,39 @@
 require("dotenv").config();
-const { sendMediaTemplateMessage } = require("./services/whatsapp.service");
+const fs = require("fs");
 
-sendMediaTemplateMessage({
-  phone: "919904823561",
-  templateName: "invition_card_template",
-  languageCode: "en",
-  imageUrl: "https://whatsappdata.s3.ap-south-1.amazonaws.com/userMedia/ca2c5be3f070cbad8bbedaec9e4f5312/invitecard.png",
-  bodyParams: ["mensi"],
-})
-  .then(() => console.log("Request accepted"))
-  .catch((e) => console.log("ERROR:", e.message));
+const { CHATBOX_BASE_URL: base, CHATBOX_PHONE_NUMBER_ID: id, CHATBOX_API_KEY: key } = process.env;
+
+const post = async (path, body, headers = {}) => {
+  const res = await fetch(`${base}/${id}/${path}`, {
+    method: "POST",
+    headers: { apikey: key, ...headers },
+    body,
+  });
+  const text = await res.text();
+  console.log(path, res.status, text);
+  return JSON.parse(text);
+};
+
+(async () => {
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("sheet", new Blob([fs.readFileSync("card.jpg")], { type: "image/jpeg" }), "card.jpg");
+
+  const media = await post("media", form);
+  const mediaId = media.response?.id;
+  if (!mediaId) return;
+
+  await post("messages", JSON.stringify({
+    messaging_product: "whatsapp",
+    to: "919904823561",
+    type: "template",
+    template: {
+      name: "invition_card_template",
+      language: { code: "en" },
+      components: [
+        { type: "header", parameters: [{ type: "image", image: { id: mediaId } }] },
+        { type: "body", parameters: [{ type: "text", text: "mensi" }] },
+      ],
+    },
+  }), { "Content-Type": "application/json" });
+})().catch((e) => console.log("ERROR:", e.message));
