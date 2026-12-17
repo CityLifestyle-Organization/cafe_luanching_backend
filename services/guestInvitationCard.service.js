@@ -16,6 +16,8 @@ const AppError = require("../utils/AppError");
 const uploadToLocal = require("../utils/localUpload.util");
 const whatsappService = require("./whatsapp.service");
 const { generateCard } = require("./inviteCard.service");
+const { resolveWaVars, DEFAULT_GUEST_CARD_VARS } = require("../utils/waTemplateVars");
+const { buildEventVarMap, getEventTemplate, getEventForPerson } = require("../utils/eventWaVars");
 
 const DEFAULT_TEMPLATE = "invition_card_template";
 
@@ -53,7 +55,7 @@ const sendInvitationCardsToContacts = async ({ ids }) => {
     _id: { $in: contactIds },
     isDeleted: { $ne: true },
     historyOnly: { $ne: true },
-  }).select("fullName whatsappNumber");
+  }).select("fullName whatsappNumber passEventId editionEventId eventId");
 
   const byId = new Map(contacts.map((c) => [String(c._id), c]));
   const results = [];
@@ -94,12 +96,22 @@ const sendInvitationCardsToContacts = async ({ ids }) => {
         public_id: `guest-invite-${contact._id}-${Date.now()}`,
       });
 
+      // the template saved on the event (database) wins over the .env one
+      const event = await getEventForPerson(contact);
+      const own = getEventTemplate(event, "GuestCard");
+
       await whatsappService.sendMediaTemplateMessage({
         phone: contact.whatsappNumber,
-        templateName,
-        languageCode,
+        templateName: own ? own.name : templateName,
+        languageCode: own ? own.language : languageCode,
         imageUrl: saved.url.replace("/uploads/", "/api/uploads/"),
-        bodyParams: [cleanName(contact.fullName)],
+        bodyParams: own
+          ? resolveWaVars(
+              event.waGuestCardVars,
+              DEFAULT_GUEST_CARD_VARS,
+              buildEventVarMap({ event, name: cleanName(contact.fullName) })
+            )
+          : [cleanName(contact.fullName)],
       });
 
       results.push({ ...base, status: "sent", message: "Sent." });

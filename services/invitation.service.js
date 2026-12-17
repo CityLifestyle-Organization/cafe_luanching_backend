@@ -17,6 +17,8 @@ const Event = require("../models/event.model");
 const TicketType = require("../models/ticketType.model");
 const AppError = require("../utils/AppError");
 const whatsappService = require("./whatsapp.service");
+const { resolveWaVars, DEFAULT_INVITATION_VARS } = require("../utils/waTemplateVars");
+const { buildEventVarMap, getEventTemplate } = require("../utils/eventWaVars");
 const buildInvitationBodyParams = require("../utils/buildInvitationBodyParams");
 const generateQrCode = require("../utils/generateQrCode");
 const Contact = require("../models/contact.model");
@@ -43,6 +45,26 @@ const isQrInviteMode = () => getNotificationMode() === "qr_invite";
 // Throws on failure; callers decide whether that is best-effort
 // (booking creation) or must surface (manual resend).
 const sendInvitationMessage = async ({ booking, event }) => {
+  // the template saved on the event (database) wins over the .env one
+  const own = getEventTemplate(event, "Invitation");
+  if (own) {
+    const references = await findReferencesForBooking(booking);
+    const map = buildEventVarMap({
+      event,
+      name: booking.name,
+      guests: booking.quantity,
+      invitationId: booking.invitationId,
+      bookingNumber: booking.bookingNumber,
+      invitedBy: references.join(", "),
+    });
+    return whatsappService.sendTemplateMessage({
+      phone: booking.mobileNumber,
+      templateName: own.name,
+      languageCode: own.language,
+      bodyParams: resolveWaVars(event.waInvitationVars, DEFAULT_INVITATION_VARS, map),
+    });
+  }
+
   const templateName =
     process.env.CHATBOX_INVITE_TEMPLATE_NAME || "parv_invitation_confirmed";
   const languageCode = process.env.CHATBOX_INVITE_TEMPLATE_LANGUAGE || "en";

@@ -2,6 +2,8 @@ const whatsappService = require("./whatsapp.service");
 const { toReferenceList } = require("../utils/splitReferences");
 const Event = require("../models/event.model");
 const { notRunEvent } = require("../utils/runEvent");
+const { resolveWaVars, DEFAULT_REGISTRATION_VARS } = require("../utils/waTemplateVars");
+const { buildEventVarMap, getEventTemplate } = require("../utils/eventWaVars");
 
 // "Registration received" WhatsApp message, sent right after someone submits
 // the public form - both the normal form (/city-lifestyle) and a
@@ -83,11 +85,10 @@ const cleanInvitedBy = (references) => {
 // Same rule the admin panel uses for "Active Event (Default)": among active
 // events, the running one (earliest start), else the one that ended last.
 // Let's Run is not a PARV-style event, so it is left out. Never throws.
-const getActiveEventName = async () => {
+const getActiveEvent = async () => {
   try {
     const now = Date.now();
     const events = await Event.find({ isActive: true, ...notRunEvent() })
-      .select("title startDateTime endDateTime")
       .lean();
     const ends = (e) => (e.endDateTime ? new Date(e.endDateTime).getTime() : null);
     const running = events
@@ -98,25 +99,32 @@ const getActiveEventName = async () => {
       events
         .filter((e) => ends(e) !== null && ends(e) < now)
         .sort((a, b) => ends(b) - ends(a))[0];
-    return String(picked?.title || "")
-      .replace(/[\r\n\t]+/g, " ")
-      .replace(/\s{2,}/g, " ")
-      .trim()
-      .slice(0, 60);
+    return picked || null;
   } catch (error) {
     console.error("[RegistrationAck] Could not read the active event:", error?.message || error);
-    return "";
+    return null;
   }
 };
+
+const cleanTitle = (value) =>
+  String(value || "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .slice(0, 60);
 
 const sendRegistrationAck = async ({ name, phone, references }) => {
   let key = "";
   try {
+    // A template saved on the active event (Create / Edit Event -> Messages) wins
+    // over the .env one.
+    const event = await getActiveEvent();
+    const eventOwn = getEventTemplate(event, "Registration");
     const templateName = String(process.env.CHATBOX_REGISTRATION_TEMPLATE_NAME || "").trim();
 
-    if (!templateName) {
+    if (!eventOwn && !templateName) {
       console.warn(
-        "[RegistrationAck] NOT SENT: set CHATBOX_REGISTRATION_TEMPLATE_NAME in the server environment, then redeploy/restart."
+        "[RegistrationAck] NOT SENT: set the Registration template on the event, or CHATBOX_REGISTRATION_TEMPLATE_NAME in the server environment."
       );
       return false;
     }
@@ -141,7 +149,7 @@ const sendRegistrationAck = async ({ name, phone, references }) => {
     const eventTemplateName = String(
       process.env.CHATBOX_REGISTRATION_EVENT_TEMPLATE_NAME || ""
     ).trim();
-    const eventName = eventTemplateName ? await getActiveEventName() : "";
+    const eventName = eventTemplateName ? cleanTitle(event?.title) : "";
     const useEventTemplate = Boolean(eventTemplateName && eventName);
 
     const languageCode = String(
@@ -150,22 +158,32 @@ const sendRegistrationAck = async ({ name, phone, references }) => {
         "en"
     ).trim();
 
-    await whatsappService.sendTemplateMessage({
-      phone,
-      templateName: useEventTemplate ? eventTemplateName : templateName,
-      languageCode,
-      // The number of values MUST equal the number of {{variables}} in the
-      // approved template, or WhatsApp rejects it (error 132000).
-      //   original:       {{1}} name  {{2}} invited by (reference)
-      //   event template: {{1}} name  {{2}} active event  {{3}} invited by
-      bodyParams: useEventTemplate
-        ? [cleanName(name), eventName, cleanInvitedBy(references)]
-        : [cleanName(name), cleanInvitedBy(references)],
-    });
+    // The number of values MUST equal the number of {{variables}} in the
+    // approved template, or WhatsApp rejects it (error 132000).
+    //   event's own:    the list saved on the event
+    //   original:       {{1}} name  {{2}} invited by (reference)
+    //   event template: {{1}} name  {{2}} active event  {{3}} invited by
+    let message;
+    if (eventOwn) {
+      const map = buildEventVarMap({ event, name: cleanName(name), invitedBy: cleanInvitedBy(references) });
+      message = {
+        templateName: eventOwn.name,
+        languageCode: eventOwn.language,
+        bodyParams: resolveWaVars(event.waRegistrationVars, DEFAULT_REGISTRATION_VARS, map),
+      };
+    } else {
+      message = {
+        templateName: useEventTemplate ? eventTemplateName : templateName,
+        languageCode,
+        bodyParams: useEventTemplate
+          ? [cleanName(name), eventName, cleanInvitedBy(references)]
+          : [cleanName(name), cleanInvitedBy(references)],
+      };
+    }
+
+    await whatsappService.sendTemplateMessage({ phone, ...message });
     console.log(
-      `[RegistrationAck] SENT to ${key} using template "${useEventTemplate ? eventTemplateName : templateName}"${
-        useEventTemplate ? ` for event "${eventName}"` : ""
-      }.`
+      `[RegistrationAck] SENT to ${key} using template "${message.templateName}" with ${message.bodyParams.length} values.`
     );
     return true;
   } catch (error) {

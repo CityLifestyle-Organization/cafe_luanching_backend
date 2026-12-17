@@ -1,4 +1,25 @@
 const whatsappService = require("./whatsapp.service");
+const {
+  resolveWaVars,
+  DEFAULT_REJECTION_VARS,
+  DEFAULT_PASS_CANCEL_VARS,
+} = require("../utils/waTemplateVars");
+const { buildEventVarMap, getEventTemplate, getEventForPerson } = require("../utils/eventWaVars");
+
+// Sends the template saved on the event (database), if it has one. Returns null
+// when it has none, so the caller falls back to .env / plain text.
+const sendEventTemplate = async (contact, kind, defaults, eventId, extra = {}) => {
+  const event = await getEventForPerson(contact, eventId);
+  const own = getEventTemplate(event, kind);
+  if (!own) return null;
+  const map = { ...buildEventVarMap({ event, name: contact.fullName }), ...extra };
+  return whatsappService.sendTemplateMessage({
+    phone: contact.whatsappNumber,
+    templateName: own.name,
+    languageCode: own.language,
+    bodyParams: resolveWaVars(event[`wa${kind}Vars`], defaults, map),
+  });
+};
 
 /**
  * WhatsApp messages sent to Contact List people when an admin acts on them.
@@ -38,6 +59,9 @@ const buildRejectionText = (name) => {
 // Throws on failure — the caller decides that a failed message must not
 // block the status change itself.
 const sendRejectionMessage = async (contact) => {
+  const sent = await sendEventTemplate(contact, "Rejection", DEFAULT_REJECTION_VARS);
+  if (sent) return sent;
+
   const templateName = String(
     process.env.CHATBOX_REJECTION_TEMPLATE_NAME || ""
   ).trim();
@@ -89,7 +113,16 @@ const buildPassCancelledText = (name, editionName) => {
 
 // Throws on failure - the caller decides that a failed message must not
 // undo the cancellation itself.
-const sendPassCancelledMessage = async (contact, editionName) => {
+const sendPassCancelledMessage = async (contact, editionName, eventId = null) => {
+  const sent = await sendEventTemplate(
+    contact,
+    "PassCancel",
+    DEFAULT_PASS_CANCEL_VARS,
+    eventId,
+    editionName ? { editionName } : {}
+  );
+  if (sent) return sent;
+
   const templateName = String(
     process.env.CHATBOX_PASS_CANCEL_TEMPLATE_NAME || ""
   ).trim();
