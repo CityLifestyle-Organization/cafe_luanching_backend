@@ -254,7 +254,7 @@ const getRsvpByToken = async (token) => {
     _id: contact.rsvpEventId,
     isDeleted: { $ne: true },
   })
-    .select("title edition startDateTime endDateTime venueName address mapLink")
+    .select("title edition startDateTime endDateTime venueName address mapLink eventImages")
     .lean();
 
   if (!event) {
@@ -273,6 +273,7 @@ const getRsvpByToken = async (token) => {
       venue: event.venueName || "",
       address: event.address || "",
       mapLink: event.mapLink || "",
+      rsvpLogo: event.eventImages?.rsvpLogo?.url || "",
       isOver: new Date(event.endDateTime).getTime() < Date.now(),
     },
   };
