@@ -331,10 +331,7 @@ const sendCard = async (guest, template) => {
   // CARD mode: the admin's uploaded design with this guest's name on it (JPG).
   const fullJpg = await generateCard(guest.name);
 
-  // Send the card the SAME way the working QR-code template sends its image:
-  // a PNG, saved under the "qr-codes" folder (that folder/format is already
-  // known to be fetched fine by WhatsApp). Kept <= 1080px and < ~4 MB
-  // (WhatsApp limit is 5 MB).
+  // Saved under the "qr-codes" folder, kept <= 1080px (WhatsApp limit is 5 MB).
   const sharp = require("sharp");
   const base = sharp(fullJpg).resize({
     width: 1080,
@@ -343,13 +340,11 @@ const sendCard = async (guest, template) => {
     withoutEnlargement: true,
   });
 
-  let png = await base.clone().png({ compressionLevel: 9 }).toBuffer();
-  if (png.length > 4 * 1024 * 1024) {
-    png = await base.clone().png({ palette: true, quality: 90, compressionLevel: 9 }).toBuffer();
-  }
+  // JPG: a much smaller file than PNG, so WhatsApp can download it quickly.
+  const jpg = await base.clone().jpeg({ quality: 85 }).toBuffer();
 
-  const saved = await uploadToLocal(png, "event-management/qr-codes", "image", {
-    format: "png",
+  const saved = await uploadToLocal(jpg, "event-management/qr-codes", "image", {
+    format: "jpg",
     public_id: `invite-${guest._id}-${Date.now()}`,
   });
 

@@ -208,12 +208,7 @@ const getPublicInvitation = async (invitationId) => {
       title: event.title,
       image: event.image,
       // Pictures uploaded in Create / Edit Event (blank = default pass look)
-      passBgDesktop: event.eventImages?.passBgDesktop?.url || "",
-      passBgMobile: event.eventImages?.passBgMobile?.url || "",
       passLogo: event.eventImages?.passLogo?.url || "",
-      passDesign: event.eventImages?.passDesign?.url || "",
-      passQrBox: event.passQrBox,
-      passFields: event.passFields,
       date: buildInvitationBodyParams.formatEventDate(event.startDateTime),
       time: buildInvitationBodyParams.formatEventTime(event.startDateTime),
       venueName: event.venueName,

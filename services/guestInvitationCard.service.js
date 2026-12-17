@@ -77,7 +77,7 @@ const sendInvitationCardsToContacts = async ({ ids }) => {
 
     try {
       // The admin's uploaded design with this guest's name on it (JPG), sent
-      // the same way the Invitation Cards page sends it: a PNG <= 1080px.
+      // the same way the Invitation Cards page sends it: a JPG <= 1080px.
       const fullJpg = await generateCard(contact.fullName);
       const base1080 = sharp(fullJpg).resize({
         width: 1080,
@@ -86,13 +86,11 @@ const sendInvitationCardsToContacts = async ({ ids }) => {
         withoutEnlargement: true,
       });
 
-      let png = await base1080.clone().png({ compressionLevel: 9 }).toBuffer();
-      if (png.length > 4 * 1024 * 1024) {
-        png = await base1080.clone().png({ palette: true, quality: 90, compressionLevel: 9 }).toBuffer();
-      }
+      // JPG: a much smaller file than PNG, so WhatsApp can download it quickly.
+      const jpg = await base1080.clone().jpeg({ quality: 85 }).toBuffer();
 
-      const saved = await uploadToLocal(png, "event-management/qr-codes", "image", {
-        format: "png",
+      const saved = await uploadToLocal(jpg, "event-management/qr-codes", "image", {
+        format: "jpg",
         public_id: `guest-invite-${contact._id}-${Date.now()}`,
       });
 
