@@ -146,7 +146,10 @@ app.use("/uploads", express.static(UPLOAD_ROOT));
 // /uploads/<file that exists on disk> is answered by IIS itself (empty 404) and
 // never reaches Node, while /api/* always does. The frontend uses this address
 // to show images (utilits/imageUrl.js).
-app.use("/api/uploads", express.static(UPLOAD_ROOT));
+app.use("/api/uploads", (req, res, next) => {
+  res.on("finish", () => console.log("IMAGE HIT:", res.statusCode, req.originalUrl, req.get("user-agent")));
+  next();
+}, express.static(UPLOAD_ROOT));
 
 // ---------- 404 Handler ----------
 app.use((req, res) => {
