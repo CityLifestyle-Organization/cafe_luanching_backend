@@ -113,7 +113,7 @@ const parseBox = (value, current, def = { x: 50, y: 70, size: 40 }) => {
 };
 
 // Position and style of each value on a ready-made pass. Only known keys are kept.
-const PASS_FIELD_KEYS = ["name", "company", "mobile", "entry", "ref", "code"];
+const PASS_FIELD_KEYS = ["name", "company", "mobile", "entry", "ref", "code", "save", "share"];
 const parsePassFields = (value, current) => {
   if (value === undefined) return current;
   try {
@@ -123,7 +123,7 @@ const parsePassFields = (value, current) => {
       const f = input?.[key];
       if (!f) continue;
       const out = {};
-      for (const prop of ["x", "y", "w", "size"]) {
+      for (const prop of ["x", "y", "w", "h", "size"]) {
         if (Number.isFinite(f[prop])) out[prop] = Math.min(100, Math.max(0, f[prop]));
       }
       for (const prop of ["color", "bg"]) {
@@ -131,6 +131,7 @@ const parsePassFields = (value, current) => {
       }
       if (["left", "center", "right"].includes(f.align)) out.align = f.align;
       if (typeof f.show === "boolean") out.show = f.show;
+      if (typeof f.prefix === "string") out.prefix = f.prefix.slice(0, 20);
       result[key] = out;
     }
     return result;
