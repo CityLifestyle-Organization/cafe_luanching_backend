@@ -98,6 +98,10 @@ if (!response.ok) {
   );
 }
 
+  // HTTP success only means the request was accepted, not delivered. Logged so a
+  // message that shows "sent" but never arrives can be traced in Chatbox.
+  console.log("CHATBOX RESPONSE:", payload.to, payload.template?.name || payload.type, JSON.stringify(data));
+
   return data;
 };
 

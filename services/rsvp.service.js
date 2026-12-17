@@ -35,6 +35,9 @@ const generateToken = () => crypto.randomBytes(16).toString("hex");
 
 const maskToken = (token) => String(token || "").trim();
 
+const { getEventTemplate, buildEventVarMap } = require("../utils/eventWaVars");
+const { resolveWaVars, DEFAULT_REMINDER_VARS } = require("../utils/waTemplateVars");
+
 // Event a guest's reminder is about: the event of their pass, otherwise the
 // edition they were moved into.
 const resolveEventId = (contact, overrideEventId) =>
@@ -163,12 +166,21 @@ const sendRemindersToContacts = async ({
     // working too.
     const token = contact.rsvpToken || generateToken();
 
+    // The event's own reminder template wins over the .env one.
+    const own = getEventTemplate(event, "Reminder");
+
     try {
       await whatsappService.sendTemplateMessage({
         phone: contact.whatsappNumber,
-        templateName,
-        languageCode,
-        bodyParams: buildReminderBodyParams({ contact, event }),
+        templateName: own ? own.name : templateName,
+        languageCode: own ? own.language : languageCode,
+        bodyParams: own
+          ? resolveWaVars(
+              event.waReminderVars,
+              DEFAULT_REMINDER_VARS,
+              buildEventVarMap({ event, name: contact.fullName })
+            )
+          : buildReminderBodyParams({ contact, event }),
         buttonParams: [
           { index: 0, param: token }, // Yes
           { index: 1, param: token }, // No
