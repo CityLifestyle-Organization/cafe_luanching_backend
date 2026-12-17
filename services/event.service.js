@@ -112,6 +112,33 @@ const parseBox = (value, current, def = { x: 50, y: 70, size: 40 }) => {
   }
 };
 
+// Position and style of each value on a ready-made pass. Only known keys are kept.
+const PASS_FIELD_KEYS = ["name", "company", "mobile", "entry", "ref", "code"];
+const parsePassFields = (value, current) => {
+  if (value === undefined) return current;
+  try {
+    const input = JSON.parse(value);
+    const result = {};
+    for (const key of PASS_FIELD_KEYS) {
+      const f = input?.[key];
+      if (!f) continue;
+      const out = {};
+      for (const prop of ["x", "y", "w", "size"]) {
+        if (Number.isFinite(f[prop])) out[prop] = Math.min(100, Math.max(0, f[prop]));
+      }
+      for (const prop of ["color", "bg"]) {
+        if (/^#[0-9a-f]{6}$/i.test(f[prop]) || (prop === "bg" && f[prop] === "")) out[prop] = f[prop];
+      }
+      if (["left", "center", "right"].includes(f.align)) out.align = f.align;
+      if (typeof f.show === "boolean") out.show = f.show;
+      result[key] = out;
+    }
+    return result;
+  } catch {
+    return current;
+  }
+};
+
 // current: the event's existing eventImages (plain object). Returns the new eventImages
 // and the old public ids that must be deleted from disk after the save.
 const buildEventImages = async (current = {}, files = {}, body = {}) => {
@@ -181,7 +208,7 @@ exports.createEvent = async (data, files, adminId) => {
     ...waSettings,
     eventImages,
     passQrBox: parseBox(data.passQrBox),
-    passInfoBox: parseBox(data.passInfoBox, undefined, { x: 50, y: 40, size: 80 }),
+    passFields: parsePassFields(data.passFields),
     createdBy: adminId || null,
     eventCode,
     // Written explicitly (not left to the schema default alone) so every
@@ -363,7 +390,7 @@ exports.updateEvent = async (id, data, files) => {
       ...waSettings,
       eventImages,
       passQrBox: parseBox(data.passQrBox, event.passQrBox),
-      passInfoBox: parseBox(data.passInfoBox, event.passInfoBox, { x: 50, y: 40, size: 80 }),
+      passFields: parsePassFields(data.passFields, event.passFields),
     },
     {
       new: true,

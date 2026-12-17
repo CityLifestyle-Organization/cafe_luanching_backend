@@ -144,11 +144,8 @@ const eventSchema = new mongoose.Schema(
       // ready-made pass picture; when set, guests see it with their own QR on it
       passDesign: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
     },
-    passInfoBox: {
-      x: { type: Number, default: 50 },
-      y: { type: Number, default: 40 },
-      size: { type: Number, default: 80 },
-    },
+    // where each guest value is written on a ready-made pass (see PassDesign.jsx)
+    passFields: { type: mongoose.Schema.Types.Mixed, default: {} },
     passQrBox: {
       x: { type: Number, default: 50 },
       y: { type: Number, default: 70 },

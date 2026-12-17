@@ -191,7 +191,7 @@ const getPublicInvitation = async (invitationId) => {
       passLogo: event.eventImages?.passLogo?.url || "",
       passDesign: event.eventImages?.passDesign?.url || "",
       passQrBox: event.passQrBox,
-      passInfoBox: event.passInfoBox,
+      passFields: event.passFields,
       date: buildInvitationBodyParams.formatEventDate(event.startDateTime),
       time: buildInvitationBodyParams.formatEventTime(event.startDateTime),
       venueName: event.venueName,
