@@ -1,3 +1,6 @@
+const fs = require("fs");
+const path = require("path");
+const { UPLOAD_ROOT } = require("../config/uploadPaths");
 const AppError = require("../utils/AppError");
 const formatWhatsappPhoneNumber = require("../utils/formatWhatsappPhoneNumber");
 
@@ -109,12 +112,12 @@ if (!response.ok) {
 // Uploads the image to Chatbox and returns its media id, so WhatsApp does not
 // have to download it from our server. Chatbox wants the file in a field
 // called "sheet" and answers { response: { id } }.
-const uploadMedia = async (buffer) => {
+const uploadMedia = async (buffer, type = "image/jpeg") => {
   const { baseUrl, apiKey, phoneNumberId } = getChatboxConfig();
 
   const form = new FormData();
   form.append("messaging_product", "whatsapp");
-  form.append("sheet", new Blob([buffer], { type: "image/jpeg" }), "card.jpg");
+  form.append("sheet", new Blob([buffer], { type }), type === "image/png" ? "card.png" : "card.jpg");
 
   let response;
   try {
@@ -136,6 +139,23 @@ const uploadMedia = async (buffer) => {
   }
 
   return mediaId;
+};
+
+// An image saved on this server is read from disk and uploaded to Chatbox
+// (WhatsApp could not download it from our link). Other links stay links.
+const toImage = async (imageUrl) => {
+  const link = String(imageUrl).trim();
+  const match = link.match(/\/uploads\/([^?#]+)\.(png|jpe?g)(?:[?#]|$)/i);
+
+  if (match) {
+    const file = path.resolve(UPLOAD_ROOT, `${match[1]}.${match[2]}`);
+    if (file.startsWith(path.resolve(UPLOAD_ROOT) + path.sep) && fs.existsSync(file)) {
+      const type = match[2].toLowerCase() === "png" ? "image/png" : "image/jpeg";
+      return { id: await uploadMedia(fs.readFileSync(file), type) };
+    }
+  }
+
+  return { link };
 };
 
 // ================= SEND IMAGE MESSAGE =================
@@ -217,7 +237,7 @@ const sendMediaTemplateMessage = async ({
 
   const image = imageBuffer
     ? { id: await uploadMedia(imageBuffer) }
-    : { link: String(imageUrl).trim() };
+    : await toImage(imageUrl);
 
   const payload = {
     messaging_product: "whatsapp",
