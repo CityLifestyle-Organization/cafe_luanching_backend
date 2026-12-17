@@ -376,14 +376,8 @@ const createBooking = async (data, createdBy) => {
       // NEW: ONE WhatsApp invitation (with the single QR link) per booking,
       // whether quantity is 1, 2, 3, 4, 5 ... Best-effort, never throws.
       await invitationService.sendInvitationBestEffort(booking[0], event);
-    } else {
-      // OLD flow (BOOKING_NOTIFICATION_MODE=registration_link): unchanged.
-      await sendRegistrationWhatsAppNotification(
-        booking[0],
-        event,
-        insertedTickets
-      );
     }
+    // The "registration link" WhatsApp message is switched off.
 
     return {
       booking: booking[0],

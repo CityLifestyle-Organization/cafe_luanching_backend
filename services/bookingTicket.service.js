@@ -162,76 +162,9 @@ const resendTicket = async (ticketId) => {
     return ticket;
   }
 
-  if (!ticket.isRegistered) {
-    throw new AppError(
-      "This ticket has not been registered yet, so there is no ticket PDF to resend.",
-      400
-    );
-  }
-
-  // Reuse the existing PDF if this ticket already has one (the normal
-  // case — every ticket gets one at registration time via
-  // ticketDelivery.service.js). Only regenerate it here as a fallback,
-  // e.g. for a ticket registered before PDF delivery existed.
-  if (!ticket.ticketPdfUrl) {
-    const upload = await pdfService.generateAndUploadTicketPdf({
-      event,
-      ticketType,
-      booking,
-      ticket,
-    });
-
-    await BookingTicket.updateOne(
-      { _id: ticket._id },
-      {
-        $set: {
-          ticketPdfUrl: upload.url,
-          ticketPdfPublicId: upload.public_id,
-        },
-      }
-    );
-
-    ticket.ticketPdfUrl = upload.url;
-    ticket.ticketPdfPublicId = upload.public_id;
-  }
-
-  // Same recipient convention as ticketDelivery.service.js's
-  // deliverTicketPdf: this exact attendee's own entered mobile number,
-  // falling back to the booking's mobileNumber only if that's somehow
-  // empty.
-  const recipientMobileNumber =
-    ticket?.attendee?.mobileNumber || booking.mobileNumber;
-
-  const templateName =
-    String(event.waTicketTemplate || "").trim() ||
-    process.env.CHATBOX_TICKET_TEMPLATE_NAME ||
-    "event_ticket_download";
-  const templateLanguage =
-    (event.waTicketTemplate && String(event.waTicketLanguage || "").trim()) ||
-    process.env.CHATBOX_TICKET_TEMPLATE_LANGUAGE ||
-    "en";
-
-  await whatsappService.sendTemplateMessage({
-    phone: recipientMobileNumber,
-    templateName,
-    languageCode: templateLanguage,
-    bodyParams: String(event.waTicketTemplate || "").trim()
-    ? resolveWaVars(
-        event.waTicketVars,
-        DEFAULT_TICKET_VARS,
-        buildEventVarMap({
-          event,
-          name: ticket?.attendee?.name || booking?.name,
-          guests: booking?.quantity,
-          invitationId: booking?.invitationId,
-          bookingNumber: booking?.bookingNumber,
-        })
-      )
-    : buildTicketDownloadBodyParams({ booking, event, ticket }),
-    buttonParam: buildTicketDownloadBodyParams.buildTicketDownloadButtonParam(ticket),
-  });
-
-  return ticket;
+  // Only the single-QR pass above is sent. The old "ticket download" message is
+  // switched off, so say so instead of reporting a send that never happened.
+  throw new AppError("Ticket download messages are switched off for this booking.", 400);
 };
 
 module.exports = {
