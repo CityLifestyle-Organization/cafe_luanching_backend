@@ -17,6 +17,7 @@ const eventUpload = upload.fields([
   { name: "passBgMobile", maxCount: 1 },
   { name: "passLogo", maxCount: 1 },
   { name: "rsvpLogo", maxCount: 1 },
+  { name: "passDesign", maxCount: 1 },
 ]);
 
 const {

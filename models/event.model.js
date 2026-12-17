@@ -141,6 +141,18 @@ const eventSchema = new mongoose.Schema(
       passBgMobile: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
       passLogo: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
       rsvpLogo: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
+      // ready-made pass picture; when set, guests see it with their own QR on it
+      passDesign: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
+    },
+    passInfoBox: {
+      x: { type: Number, default: 50 },
+      y: { type: Number, default: 40 },
+      size: { type: Number, default: 80 },
+    },
+    passQrBox: {
+      x: { type: Number, default: 50 },
+      y: { type: Number, default: 70 },
+      size: { type: Number, default: 40 },
     },
     termsConditions: {
       type: String,

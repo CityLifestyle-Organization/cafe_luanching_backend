@@ -48,7 +48,7 @@ const syncEventExpiryStatus = async (event) => {
 // Optional settings of tab 2 in Create / Edit Event (see event.model.js).
 // Files come from multer `upload.fields` as { image: [file], passBgDesktop: [file], ... }.
 // A body flag  remove<Name>=true  clears one picture (back to the website default).
-const EVENT_IMAGE_KEYS = ["passBgDesktop", "passBgMobile", "passLogo", "rsvpLogo"];
+const EVENT_IMAGE_KEYS = ["passBgDesktop", "passBgMobile", "passLogo", "rsvpLogo", "passDesign"];
 const firstFile = (files, key) => (files && files[key] && files[key][0]) || null;
 
 // [field name, label used in an error message]
@@ -98,6 +98,18 @@ const buildWaSettings = (data = {}, current = {}) => {
     out[field] = data[field] !== undefined ? normalizeVarKeys(data[field], label) : current[field] || "";
   }
   return out;
+};
+
+// Where the QR sits on a ready-made pass picture (percent). Kept if not sent.
+const parseBox = (value, current, def = { x: 50, y: 70, size: 40 }) => {
+  if (value === undefined) return current;
+  try {
+    const box = JSON.parse(value);
+    const pct = (n, fallback) => (Number.isFinite(Number(n)) ? Math.min(100, Math.max(0, Number(n))) : fallback);
+    return { x: pct(box.x, def.x), y: pct(box.y, def.y), size: pct(box.size, def.size) };
+  } catch {
+    return current;
+  }
 };
 
 // current: the event's existing eventImages (plain object). Returns the new eventImages
@@ -168,6 +180,8 @@ exports.createEvent = async (data, files, adminId) => {
     imagePublicId: imagePublicId,
     ...waSettings,
     eventImages,
+    passQrBox: parseBox(data.passQrBox),
+    passInfoBox: parseBox(data.passInfoBox, undefined, { x: 50, y: 40, size: 80 }),
     createdBy: adminId || null,
     eventCode,
     // Written explicitly (not left to the schema default alone) so every
@@ -348,6 +362,8 @@ exports.updateEvent = async (id, data, files) => {
       imagePublicId: imagePublicId,
       ...waSettings,
       eventImages,
+      passQrBox: parseBox(data.passQrBox, event.passQrBox),
+      passInfoBox: parseBox(data.passInfoBox, event.passInfoBox, { x: 50, y: 40, size: 80 }),
     },
     {
       new: true,
