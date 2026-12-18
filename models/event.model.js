@@ -133,23 +133,11 @@ const eventSchema = new mongoose.Schema(
     waInviteTextLanguage: { type: String, trim: true, default: "" },
     waInviteTextVars: { type: String, trim: true, default: "" },
     // Pass (/ticket) and Yes / No page (/rsvp) pictures. Empty = the website's default.
-    //   passBgDesktop / passBgMobile -> background behind the pass (mobile empty = desktop)
     //   passLogo                     -> logo at the top of the pass
     //   rsvpLogo                     -> logo at the top of the Yes / No page
     eventImages: {
-      passBgDesktop: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
-      passBgMobile: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
       passLogo: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
       rsvpLogo: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
-      // ready-made pass picture; when set, guests see it with their own QR on it
-      passDesign: { url: { type: String, default: "" }, publicId: { type: String, default: "" } },
-    },
-    // where each guest value is written on a ready-made pass (see PassDesign.jsx)
-    passFields: { type: mongoose.Schema.Types.Mixed, default: {} },
-    passQrBox: {
-      x: { type: Number, default: 50 },
-      y: { type: Number, default: 70 },
-      size: { type: Number, default: 40 },
     },
     termsConditions: {
       type: String,

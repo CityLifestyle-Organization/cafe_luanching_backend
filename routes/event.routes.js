@@ -13,11 +13,8 @@ const eventController = require("../controllers/event.controller");
 // from a { fieldName: [file] } object, i.e. req.files).
 const eventUpload = upload.fields([
   { name: "image", maxCount: 1 },
-  { name: "passBgDesktop", maxCount: 1 },
-  { name: "passBgMobile", maxCount: 1 },
   { name: "passLogo", maxCount: 1 },
   { name: "rsvpLogo", maxCount: 1 },
-  { name: "passDesign", maxCount: 1 },
 ]);
 
 const {
